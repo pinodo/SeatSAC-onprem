@@ -1,0 +1,227 @@
+.hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "text art"
+    "slider art";
+  grid-template-rows: 1fr auto;
+  column-gap: 40px;
+  row-gap: 20px;
+  min-height: 330px;
+  padding: 36px 44px 26px;
+  overflow: hidden;
+  border: 1px solid #272b33;
+  border-radius: var(--radius);
+  background: linear-gradient(120deg, #171a20 0%, #13151a 60%, #15171d 100%);
+}
+.text {
+  grid-area: text;
+  align-self: center;
+  min-width: 0;
+}
+.textInner {
+  animation: heroRise 0.4s ease both;
+}
+.kicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #bbbfc8;
+  font-size: 12px;
+}
+.kicker::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-primary);
+}
+.headline {
+  margin: 16px 0 16px;
+  font-size: 41px;
+  font-weight: 730;
+  line-height: 1.25;
+  letter-spacing: -1.7px;
+  word-break: keep-all;
+}
+.headline span {
+  display: block;
+}
+.description {
+  color: #b0b5bf;
+  font-size: 13px;
+  line-height: 1.8;
+  white-space: pre-line;
+}
+/* 오른쪽 좌석 그림 (장식): 소개마다 내 좌석·남이 잡은 좌석 표시가 바뀐다 */
+.art {
+  grid-area: art;
+  align-self: center;
+  width: 300px;
+  padding: 22px 24px 24px;
+  border: 1px solid #2a2e37;
+  border-radius: var(--radius);
+  background: #101217;
+}
+.screen {
+  margin: 0 18px 20px;
+  padding-bottom: 6px;
+  border-bottom: 2px solid #4a4f5b;
+  border-radius: 0 0 40% 40% / 0 0 8px 8px;
+  color: #6b717e;
+  font-size: 9px;
+  letter-spacing: 3px;
+  text-align: center;
+}
+.seats {
+  display: grid;
+  gap: 8px;
+}
+.seats span {
+  aspect-ratio: 1;
+  border: 1px solid #484d59;
+  border-radius: 5px;
+  transition:
+    background-color 0.4s,
+    border-color 0.4s;
+}
+.seats .taken {
+  border-color: #3a3e49;
+  background: repeating-linear-gradient(135deg, #4a4e59 0, #4a4e59 2px, #333640 2px, #333640 4px);
+}
+.seats .mine {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+}
+.slider {
+  grid-area: slider;
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  color: #aeb3bf;
+  font-size: 11px;
+}
+.slider b {
+  font-weight: 600;
+  color: #fff;
+}
+.arrow {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 28px;
+}
+.arrow:hover {
+  color: #fff;
+}
+.lines {
+  display: flex;
+  gap: 5px;
+  margin-right: 3px;
+}
+/* 보이는 막대는 얇게, 실제 터치 영역은 28px 높이로 (막대는 ::after) */
+.line {
+  position: relative;
+  width: 20px;
+  height: 28px;
+  transition: width 0.2s;
+}
+.line::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 3px;
+  margin-top: -1.5px;
+  background: #ffffff33;
+  transition: background-color 0.2s;
+}
+.line[aria-pressed="true"] {
+  width: 32px;
+}
+.line[aria-pressed="true"]::after {
+  background: #e8e9ed;
+}
+@keyframes heroRise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (max-width: 1050px) {
+  .hero {
+    padding: 32px 32px 22px;
+    column-gap: 28px;
+  }
+  .headline {
+    font-size: 37px;
+  }
+  .art {
+    width: 260px;
+  }
+}
+@media (max-width: 800px) {
+  .hero {
+    min-height: 290px;
+    padding: 27px 27px 18px;
+  }
+  .headline {
+    font-size: 31px;
+    letter-spacing: -1.2px;
+  }
+  .art {
+    width: 210px;
+    padding: 16px 16px 18px;
+  }
+  .seats {
+    gap: 6px;
+  }
+}
+@media (max-width: 540px) {
+  /* 좁은 화면: 좌석 그림은 빼고 글만. 슬라이더는 아래 */
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "text"
+      "slider";
+    row-gap: 8px;
+    min-height: 0;
+    padding: 24px 20px 8px;
+  }
+  .art {
+    display: none;
+  }
+  .kicker {
+    font-size: 10px;
+  }
+  .headline {
+    margin: 14px 0 12px;
+    font-size: 28px;
+    letter-spacing: -1px;
+  }
+  .description {
+    font-size: 12px;
+  }
+  .slider {
+    gap: 10px;
+  }
+  .arrow {
+    display: none;
+  }
+  .lines {
+    gap: 8px;
+  }
+  .line {
+    width: 24px;
+    height: 44px;
+  }
+  .line::after {
+    height: 2px;
+    margin-top: -1px;
+  }
+  .line[aria-pressed="true"] {
+    width: 32px;
+  }
+}

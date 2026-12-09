@@ -1,0 +1,66 @@
+.picker {
+  padding: 25px 30px 28px;
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 33px 0 20px;
+}
+.toolbarTitle {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.toolbarTitle h2 {
+  font-size: 20px;
+  font-weight: 600;
+}
+.toolbarTitle span {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+@media (max-width: 540px) {
+  .picker {
+    padding: 19px 16px;
+  }
+  .toolbar {
+    margin: 28px 0 17px;
+  }
+  .toolbarTitle {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .toolbarTitle h2 {
+    font-size: 18px;
+  }
+  .toolbarTitle span {
+    font-size: 10px;
+  }
+}
+.preferenceHint {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: -8px 0 16px;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+.preferenceHeart {
+  color: var(--color-primary);
+}
+.preferenceHint a {
+  margin-left: 4px;
+  color: var(--color-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 540px) {
+  .preferenceHint {
+    margin: -6px 0 14px;
+    font-size: 11px;
+  }
+}

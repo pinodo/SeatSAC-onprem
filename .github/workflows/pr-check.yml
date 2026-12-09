@@ -1,0 +1,286 @@
+name: pr-check
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  java:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew build --no-daemon      # Testcontainers 는 ubuntu 러너의 Docker 사용
+  gitleaks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GITLEAKS_VERSION: "8.21.2"   # 버전 고정 (올릴 때 여기만)
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }   # PR 커밋 범위를 보려면 전체 이력 필요
+      - name: Install gitleaks (체크섬 확인)
+        run: |
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          tgz="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfLO "$base/$tgz"
+          curl -sSfL "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt" | grep " $tgz\$" | sha256sum -c -
+          tar -xzf "$tgz" -C /usr/local/bin gitleaks
+          gitleaks version
+      - name: Scan PR commits
+        run: |
+          gitleaks git --redact --verbose --exit-code 1 \
+            --log-opts="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+
+  # ---- 3.1.8 Lambda 단위 테스트: 표준 라이브러리 unittest만 (의존성 없음, AWS 권한 없음) ----
+  # 항상 돈다(몇 초). 계약(contracts/events)의 필수 필드가 바뀌면 테스트가 깨져 소비자(Lambda)를 같이 고치게 한다
+  # Python은 Lambda 런타임(python3.12)과 같은 버전. 필수 검사(ruleset)는 아니다
+  lambda:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: python3 -m unittest discover -s lambdas/notification -v
+      - run: python3 -m unittest discover -s lambdas/karpenter-sweep -v   # 6.1.6 밤 정리 (boto3는 테스트가 가짜로 바꾼다)
+
+  # ---- 3.1.4 이미지 검사: 바뀐 서비스만 docker build + Trivy (push 안 함, AWS 권한 없음) --------
+  # main 머지 뒤 build-push가 같은 Dockerfile·같은 스크립트로 진짜 이미지를 만든다 → 여기서 먼저 깨지는지 본다
+  # 필수 검사 이름은 집계 job "image" 하나 (서비스별 matrix 이름은 PR마다 달라서 ruleset에 걸 수 없다)
+  image-changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      services: ${{ steps.pick.outputs.services }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: 이미지 검사 대상 고르기
+        id: pick
+        env:
+          MODE: pr
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: bash .github/scripts/changed-services.sh
+
+  image-build:
+    needs: image-changes
+    if: needs.image-changes.outputs.services != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.image-changes.outputs.services) }}
+    env:
+      SVC: ${{ matrix.service }}
+      IMG: pr-check/${{ matrix.service }}:pr-${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@v4
+      # Java 서비스만 Gradle bootJar. ai(Python, ADR-82)는 build.gradle.kts가 없어 docker build만 한다
+      - uses: actions/setup-java@v4
+        if: hashFiles(format('services/{0}/build.gradle.kts', matrix.service)) != ''
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@v4
+        if: hashFiles(format('services/{0}/build.gradle.kts', matrix.service)) != ''
+        with: { cache-read-only: true } # PR은 캐시를 읽기만 (main 캐시를 PR이 덮어쓰지 않게)
+      - name: bootJar
+        if: hashFiles(format('services/{0}/build.gradle.kts', matrix.service)) != ''
+        run: ./gradlew ":services:$SVC:bootJar" --no-daemon -x test # 테스트는 java job
+      - name: 이미지 빌드 (x86, push 안 함)
+        run: docker build --platform linux/amd64 -t "$IMG" "services/$SVC"
+      - name: 비루트 확인 (런타임 계약 1장 runAsNonRoot)
+        run: |
+          user=$(docker image inspect -f '{{.Config.User}}' "$IMG")
+          [[ "$user" =~ ^[0-9]+$ && "$user" != 0 ]] || { echo "::error::Dockerfile USER가 숫자 UID(0 아님)가 아니다: '$user' (docs/service-runtime-contract.md 4장)"; exit 1; }
+          echo "USER $user"
+      # Python 서비스(ai)는 DB가 필요 없어 이미지를 실제로 띄워 본다 — 런타임 계약 9장의 readOnlyRootFilesystem·/tmp만·
+      # 헬스 경로·지표 이름·오류 형식을 staging 배포 전에 잡는다. Java 서비스는 RDS가 필요해 여기서 띄우지 않는다
+      - name: 기동 확인 (Python 서비스 — 읽기 전용 루트 + /tmp만)
+        if: hashFiles(format('services/{0}/pyproject.toml', matrix.service)) != ''
+        run: |
+          docker run -d --name smoke --read-only --tmpfs /tmp --user 10001 -e APP_ENV=staging -p 18080:8080 "$IMG"
+          trap 'docker logs smoke 2>&1 | tail -50; docker rm -f smoke >/dev/null' EXIT
+          ok=
+          for i in $(seq 1 30); do
+            curl -fsS localhost:18080/actuator/health/liveness >/dev/null 2>&1 && { ok=1; break; }
+            sleep 2
+          done
+          [ -n "$ok" ] || { echo "::error::60초 안에 liveness가 200이 아니다 (읽기 전용 루트에서 쓰기 시도·모델 경로 확인)"; exit 1; }
+          # readiness는 첫 스냅샷 적재와 ai Valkey PING이 있어야 200이다 — CI 컨테이너에는 둘 다 없어 503이 정상이다. 응답 형식(200·503)만 본다
+          code=$(curl -sS -o /dev/null -w '%{http_code}' localhost:18080/actuator/health/readiness)
+          [[ "$code" == 200 || "$code" == 503 ]] || { echo "::error::readiness 응답이 200/503이 아니다: $code"; exit 1; }
+          # 라벨 순서에 의존하지 않는다 (application 라벨이 첫 번째가 아니어도 통과)
+          curl -fsS localhost:18080/actuator/prometheus | grep -Eq 'http_server_requests_seconds_count\{[^}]*application="'"$SVC"'"' \
+            || { echo "::error::/actuator/prometheus 에 http_server_requests_seconds{application=\"$SVC\"} 가 없다 (런타임 계약 5장)"; exit 1; }
+          # 인증 없는 요청 → 401 + 공통 오류 형식(error.v1.json): traceId 32자리 소문자 16진수, details 배열
+          #   ai: X-User-Id 없는 /ai/presets · ops-api: Bearer 토큰 없는 /ops/services
+          case "$SVC" in
+            ops-api) probe=/ops/services ;;
+            *) probe=/ai/presets ;;
+          esac
+          body=$(curl -sS -o - -w '\n%{http_code}' "localhost:18080$probe")
+          code=${body##*$'\n'}; json=${body%$'\n'*}
+          [ "$code" = 401 ] || { echo "::error::인증 없이 $probe 가 $code (401이어야 함)"; exit 1; }
+          jq -e '(.code|type=="string") and (.traceId|test("^[0-9a-f]{32}$")) and (.details|type=="array")' <<<"$json" >/dev/null \
+            || { echo "::error::오류 응답이 error.v1.json 형식이 아니다: $json"; exit 1; }
+          echo "기동·헬스·지표·오류 형식 확인 통과"
+      - name: Trivy
+        run: bash .github/scripts/trivy-scan.sh "$IMG" "cinema/$SVC (PR)"
+
+  image:
+    # ruleset 필수 검사는 이 job. 대상이 없으면(건너뜀) 성공, 하나라도 실패·취소면 실패
+    needs: [image-changes, image-build]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: 결과
+        env:
+          CHANGES: ${{ needs.image-changes.result }}
+          BUILD: ${{ needs.image-build.result }}
+          SERVICES: ${{ needs.image-changes.outputs.services }}
+        run: |
+          echo "대상 $SERVICES · image-changes=$CHANGES · image-build=$BUILD"
+          [ "$CHANGES" = success ] || { echo "::error::대상 고르기 실패"; exit 1; }
+          case "$BUILD" in
+            success|skipped) echo "이미지 검사 통과" ;;
+            *) echo "::error::이미지 빌드·Trivy 실패 — image-build 로그 확인 (런북 13장)"; exit 1 ;;
+          esac
+
+  # ---- 3.1.20 python 검사: services/{ai,ops-api}/** 가 바뀐 PR만 ruff · pytest (ADR-82·119, docs/repo-workflow.md 4장) ----
+  # 필수 검사 이름은 "python"(하나). 바뀐 Python 서비스를 이 job 안에서 차례로 검사한다 — 서비스마다 job을 나누면
+  # 필수 검사 이름이 「python (ai)」처럼 바뀌어 ruleset을 다시 맞춰야 한다. 변경이 없으면 건너뜀 = 성공.
+  # 외부 호출(Claude·Kubernetes·AWS)은 테스트에서 목으로만 → 키·AWS 권한 없음. uv 버전은 각 서비스 Dockerfile 의 ARG UV_VERSION
+  python-changes:
+    name: python 변경 감지
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+      services: ${{ steps.diff.outputs.services }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          files=$(git diff --no-renames --name-only -z "$BASE" HEAD | tr '\0' '\n')
+          picked=""
+          for svc in ai ops-api; do
+            [ -f "services/$svc/pyproject.toml" ] || continue   # 아직 없는 서비스는 건너뛴다
+            if grep -qE "^services/$svc/" <<<"$files" || grep -qxF '.github/workflows/pr-check.yml' <<<"$files"; then
+              picked="$picked $svc"
+            fi
+          done
+          picked=$(xargs <<<"$picked")
+          if [ -n "$picked" ]; then
+            echo "Python 서비스 검사: $picked"; echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Python 서비스 변경 없음 → 건너뜀"; echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "services=$picked" >> "$GITHUB_OUTPUT"
+
+  python:
+    # ruleset 필수 검사는 이 job. 변경 감지가 실패하면(skipped = 통과로 새지 않게) 여기서 실패시킨다
+    needs: python-changes
+    if: always() && (needs.python-changes.result != 'success' || needs.python-changes.outputs.changed == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      UV_PYTHON: "3.12"
+      UV_PYTHON_DOWNLOADS: never # setup-python 의 3.12만 쓴다 (Dockerfile python:3.12-slim 과 같은 마이너)
+      SERVICES: ${{ needs.python-changes.outputs.services }}
+    steps:
+      - name: 변경 감지 결과 확인
+        if: needs.python-changes.result != 'success'
+        run: |
+          echo "::error::python 변경 감지 실패 (result=${{ needs.python-changes.result }}) — python-changes 로그 확인"
+          exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      # 서비스마다: uv 설치(그 Dockerfile 과 같은 버전) → uv sync --locked(uv.lock 그대로) → ruff → pytest
+      - name: ruff · pytest (바뀐 Python 서비스마다)
+        run: |
+          for svc in $SERVICES; do
+            echo "::group::$svc"
+            cd "services/$svc"
+            v=$(sed -n 's/^ARG UV_VERSION=//p' Dockerfile)
+            [ -n "$v" ] || { echo "::error::services/$svc/Dockerfile 에 ARG UV_VERSION 이 없다"; exit 1; }
+            python -m pip install --disable-pip-version-check -q "uv==$v"
+            uv --version
+            uv sync --locked
+            uv run --locked ruff check .
+            uv run --locked pytest
+            cd "$GITHUB_WORKSPACE"
+            echo "::endgroup::"
+          done
+
+  # ---- 3.3.5 frontend 검사: frontend/** 가 바뀐 PR만 (frontend-deploy 와 같은 node 24 · npm ci · npm run build) ----
+  # node 는 24 (jsdom 30·vitest 가 22.22+ 를 요구, 로컬 개발도 24). 올릴 때 frontend-deploy 와 같이 올린다
+  # 필수 검사 이름은 "frontend". frontend 변경이 없으면 건너뜀 = 성공 (contract-check 의 변경 감지와 같은 방식).
+  # 이 워크플로 자체가 바뀐 PR도 돌리되, frontend 프로젝트(package-lock.json)가 아직 없으면 건너뛴다.
+  frontend-changes:
+    name: frontend 변경 감지
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # --no-renames: frontend/ 밖으로 옮긴 파일도 이전 경로(삭제)로 잡힌다
+          # -z: 한글 경로가 core.quotePath로 "frontend/\354..." 처럼 인용되지 않게 NUL 구분으로 받아 줄바꿈으로 바꾼다
+          files=$(git diff --no-renames --name-only -z "$BASE" HEAD | tr '\0' '\n')
+          if grep -qE '^frontend/' <<<"$files"; then
+            echo "frontend/ 변경 → 검사"; echo "changed=true" >> "$GITHUB_OUTPUT"
+          elif grep -qxF '.github/workflows/pr-check.yml' <<<"$files" && [ -f frontend/package-lock.json ]; then
+            echo "워크플로 변경 → 검사"; echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "frontend 변경 없음 → 건너뜀"; echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  frontend:
+    # ruleset 필수 검사는 이 job. 변경 감지가 실패하면(skipped = 통과로 새지 않게) 여기서 실패시킨다
+    needs: frontend-changes
+    if: always() && (needs.frontend-changes.result != 'success' || needs.frontend-changes.outputs.changed == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: 변경 감지 결과 확인
+        if: needs.frontend-changes.result != 'success'
+        working-directory: .
+        run: |
+          echo "::error::frontend 변경 감지 실패 (result=${{ needs.frontend-changes.result }}) — frontend-changes 로그 확인"
+          exit 1
+      - uses: actions/checkout@v4
+      - name: package-lock.json 확인
+        run: test -f package-lock.json || { echo "::error::frontend/package-lock.json 이 없다 (npm ci 에 필요. 커밋한다)"; exit 1; }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: check (tsc -b · eslint · steiger FSD · vitest)
+        run: npm run check
+      - name: build (vite)
+        env:
+          VITE_API_BASE_URL: /api
+        run: |
+          npm run build
+          test -f dist/index.html || { echo "::error::dist/index.html 이 없다 (vite build outDir 확인)"; exit 1; }
+
+  # 계약 lint·하위 호환은 contract-check.yml (2.2.7)
+  # TODO: 구현-계약 일치(springdoc 생성본 vs contracts/openapi, oasdiff) — 서비스 구현 후

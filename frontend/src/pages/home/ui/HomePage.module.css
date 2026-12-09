@@ -1,0 +1,131 @@
+.page {
+  /* 히어로가 헤더 바로 아래 붙도록 레이아웃 기본 여백을 줄인다 */
+  margin-top: -16px;
+}
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 19px;
+  margin-top: 22px;
+  padding: 19px 24px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: #14161b;
+}
+.bannerIcon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 43px;
+  height: 43px;
+  border: 1px solid #383c47;
+  border-radius: 9px;
+  color: #c0c4ce;
+}
+.bannerCopy h2 {
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.bannerCopy p {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+.bannerAction {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 550;
+  margin-left: auto;
+  white-space: nowrap;
+  transition: background-color var(--t-color);
+}
+.bannerAction:hover {
+  background: var(--color-card-hover);
+  color: #fff;
+}
+.note {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-top: 45px;
+  padding: 34px 0 0;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-muted);
+  font-size: 12px;
+}
+.note > span:first-child {
+  display: flex;
+  color: #b6bbc6;
+}
+.noteTag {
+  margin-left: auto;
+  padding: 5px 8px;
+  border: 1px solid #343742;
+  border-radius: 4px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+@media (max-width: 1050px) {
+  .bannerAction {
+    margin-left: auto;
+  }
+}
+@media (max-width: 800px) {
+  .bannerCopy p span {
+    display: none;
+  }
+  .note p span {
+    display: none;
+  }
+}
+@media (max-width: 540px) {
+  .page {
+    margin-top: -13px;
+  }
+  .banner {
+    gap: 11px;
+    margin-top: 16px;
+    padding: 16px 15px;
+  }
+  .bannerIcon {
+    width: 33px;
+    height: 33px;
+    border-radius: 7px;
+  }
+  .bannerCopy h2 {
+    margin-bottom: 5px;
+    font-size: 11px;
+  }
+  .bannerCopy p {
+    font-size: 9px;
+  }
+  /* 좁은 화면에서도 어디로 가는 버튼인지 글자로 보이게: 다음 줄에 전체 폭으로 */
+  .banner {
+    flex-wrap: wrap;
+  }
+  .bannerCopy {
+    flex: 1;
+    min-width: 0;
+  }
+  .bannerAction {
+    flex-basis: 100%;
+    margin-left: 0;
+    font-size: 12px;
+  }
+  .note {
+    margin-top: 31px;
+    padding-top: 23px;
+    font-size: 10px;
+  }
+  .noteTag {
+    padding: 4px 6px;
+    font-size: 8px;
+  }
+}

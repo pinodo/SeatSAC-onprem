@@ -1,0 +1,91 @@
+spring:
+  application:
+    name: catalog
+  profiles:
+    default: local
+server:
+  port: 8080            # 컨테이너·Service 포트. 로컬은 local 프로필에서 8081
+  shutdown: graceful
+spring.lifecycle.timeout-per-shutdown-phase: 20s   # preStop 5s + graceful 20s (ADR-35)
+management:
+  endpoints.web.exposure.include: health,prometheus,info
+  endpoint.health.probes.enabled: true
+  endpoint.health.show-details: never
+  endpoint.health.group.readiness.include: readinessState,db   # 서비스 실행 계약 1장
+  metrics.tags.application: catalog
+  metrics.distribution.percentiles-histogram.http.server.requests: true
+logging:
+  config: classpath:logback-spring.xml
+
+# 계약 CI 2단계가 /v3/api-docs 생성본과 contracts/openapi/catalog.openapi.yaml 을 비교한다 (계약 확정 #1)
+springdoc:
+  api-docs.version: openapi_3_1
+  api-docs.path: /v3/api-docs
+
+# 캐시에서 읽은 +09:00 시각을 UTC(Z)로 바꾸지 않는다 — 응답 시각은 항상 +09:00 (규약 6장)
+spring.jackson.deserialization.adjust-dates-to-context-time-zone: false
+
+# DB: 서비스별 스키마·계정. 비밀번호는 K8s Secret → 환경변수 (ADR-10)
+spring.datasource:
+  # UTC 저장: 세션 시간대까지 UTC로 맞춘다 (데이터 모델 1장)
+  url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3306/catalog_db?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&characterEncoding=utf8}
+  username: ${SPRING_DATASOURCE_USERNAME:catalog_app}
+  password: ${SPRING_DATASOURCE_PASSWORD:local}
+  hikari.maximum-pool-size: 5
+spring.jpa:
+  open-in-view: false
+  hibernate.ddl-auto: validate
+  properties.hibernate.jdbc.time_zone: UTC
+spring.flyway:
+  enabled: ${APP_FLYWAY_ON_STARTUP:true}   # 클러스터에서는 PreSync Job이 돌리므로 false
+  user: ${SPRING_FLYWAY_USER:catalog_migrator}
+  password: ${SPRING_FLYWAY_PASSWORD:local}
+
+# Valkey (CAT-05 캐시). 장애 시 조회가 캐시 대기에 묶이지 않게 명령·연결 타임아웃을 짧게 둔다
+spring.data.redis:
+  host: ${SPRING_DATA_REDIS_HOST:localhost}
+  port: ${SPRING_DATA_REDIS_PORT:6379}
+  ssl.enabled: ${SPRING_DATA_REDIS_SSL_ENABLED:false}   # ElastiCache는 true
+  timeout: 300ms
+  connect-timeout: 1s
+
+# 서비스 실행 계약 3장 — APP_CACHE_TTL, APP_SERVICES_BOOKING_URL, APP_SERVICES_BOOKING_READ_TIMEOUT
+app:
+  cache:
+    ttl: ${APP_CACHE_TTL:10m}
+  services:
+    booking-url: ${APP_SERVICES_BOOKING_URL:http://booking:8080}
+    booking-read-timeout: ${APP_SERVICES_BOOKING_READ_TIMEOUT:300ms}   # CAT-03 잔여 좌석 300ms 전체
+  # 상영 일정 이어 붙이기(ScheduleExtender) — 오늘(KST)부터 days일 안에 회차가 없는 날을 앞선 날 편성으로 채운다
+  schedule:
+    enabled: ${APP_SCHEDULE_ENABLED:true}
+    days: ${APP_SCHEDULE_DAYS:7}
+    interval: ${APP_SCHEDULE_INTERVAL:1h}
+
+# catalog → booking 서킷 (ADR-23: 실패율 50%, 10초 열림). 열려 있으면 remainingSeatsSource TOTAL
+resilience4j.circuitbreaker.instances.booking:
+  sliding-window-type: COUNT_BASED
+  sliding-window-size: 10
+  minimum-number-of-calls: 5
+  failure-rate-threshold: 50
+  wait-duration-in-open-state: 10s
+  permitted-number-of-calls-in-half-open-state: 2
+
+# 6.3.4a 변경 이벤트 (ADR-117·120, 서비스 실행 계약 3장 catalog 추가)
+#   변경 찾기(1분): 회차·영화를 장부(change_ledger)와 비교해 outbox에 쓴다. 보내지는 않는다
+#   릴레이(1초): outbox → SNS catalog-events. 기본 false — 토픽·ai-catalog-events 구독(6.1.3)·Pod Identity 뒤 gitops로 true.
+#     꺼 두면 PENDING으로 쌓였다가 켤 때 흘러간다(catalog_outbox_pending)
+app.catalog.change-scan:
+  enabled: ${APP_CATALOG_CHANGE_SCAN_ENABLED:true}
+  interval: ${APP_CATALOG_CHANGE_SCAN_INTERVAL:1m}
+app.outbox:
+  relay-enabled: ${APP_OUTBOX_RELAY_ENABLED:false}
+  relay-interval: ${APP_OUTBOX_RELAY_INTERVAL:1s}
+app.messaging:
+  events-topic-arn: ${APP_MESSAGING_EVENTS_TOPIC_ARN:}
+  events-queue-url: ${APP_MESSAGING_EVENTS_QUEUE_URL:}   # 로컬 전용(ElasticMQ에 SNS 없음). 토픽이 있으면 토픽이 먼저
+# 첫 스캔(회차 8천여 건 기록)이 1초 릴레이를 막지 않게 스케줄러 스레드 2개
+spring.task.scheduling.pool.size: 2
+# 자격 증명은 Pod Identity(SDK 기본 체인). SQS 리스너는 없다 — 클라이언트는 로컬 큐 발송에만 쓴다
+spring.cloud.aws:
+  region.static: ${AWS_REGION:ap-northeast-2}

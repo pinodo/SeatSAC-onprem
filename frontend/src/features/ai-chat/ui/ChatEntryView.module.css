@@ -1,0 +1,242 @@
+.question {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 10px 14px;
+  border-radius: var(--radius) var(--radius) 4px var(--radius);
+  background: var(--color-primary-soft);
+  border: 1px solid #ff5a4e40;
+  color: var(--color-text);
+  font-size: 14px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.answer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-self: stretch;
+  padding: 14px;
+  border-radius: 4px var(--radius) var(--radius) var(--radius);
+  border: 1px solid var(--color-border);
+  background: #ffffff05;
+}
+.text {
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.note {
+  color: var(--color-muted);
+  font-size: 13px;
+}
+.meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-dim);
+  font-size: 12px;
+}
+.demo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--color-border-strong);
+  color: var(--color-muted);
+  font-size: 12px;
+}
+.demoRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.free {
+  color: var(--color-live);
+  font-weight: 600;
+}
+.dim {
+  color: var(--color-dim);
+}
+.dim code {
+  color: var(--color-muted-strong);
+}
+/* 데모 모드: 질문 번호 — 답의 「n번째 질문」이 가리키는 말풍선 */
+.questionNo {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  margin-right: 6px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #ffffff1f;
+  color: var(--color-muted-strong);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: 1px;
+}
+/* 캐시 짝(3.4.20): 어느 질문 덕분인지 · 뺄셈으로 낸 절약 */
+.pair {
+  color: var(--color-muted-strong);
+  overflow-wrap: anywhere;
+}
+.pairQuestion {
+  color: var(--color-text);
+}
+.saved {
+  color: var(--color-live);
+  font-weight: 600;
+}
+.sql summary {
+  width: max-content;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+.sql summary:hover {
+  color: var(--color-text);
+}
+.sql pre {
+  margin: 6px 0 0;
+  padding: 10px;
+  max-height: 160px;
+  overflow: auto;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  color: var(--color-muted-strong);
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.error {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid #6a3a37;
+  background: #3a242280;
+  font-size: 13px;
+}
+.errorText {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  line-height: 1.55;
+}
+.errorText svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--color-danger);
+}
+.errorActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: 12px;
+}
+.retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid #ffffff30;
+  border-radius: 6px;
+  font-size: 12px;
+  transition: background-color var(--t-color);
+}
+.retry:hover {
+  background: #ffffff10;
+}
+
+/* 되묻기(CLARIFY) 버튼 — 날짜 고르기 · 조건 확인 */
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+/* 좌석 잡기 결과 — 좌석 · 금액 · 결제 기한 */
+.hold {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
+  font-size: 13px;
+}
+.hold dt {
+  color: var(--color-dim);
+  font-size: 11px;
+}
+.hold dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+}
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  color: var(--color-primary);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+}
+.link:hover {
+  color: var(--color-primary-hover);
+  text-decoration: underline;
+}
+.movies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.more {
+  color: var(--color-muted);
+}
+
+/* 문맥 이어받기(3.4.22) — 앞 답의 조건으로 찾은 답: 「내일 11/20(금) · 부산본점 기준」 + 조건 지우기 */
+.carried {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  font-size: 12px;
+}
+.carriedLabel {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid #ff5a4e40;
+  background: var(--color-primary-soft);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+.clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+  color: var(--color-muted);
+  font-size: 12px;
+  transition: color var(--t-color);
+}
+.clear:hover:not(:disabled) {
+  color: var(--color-text);
+  text-decoration: underline;
+}
+.clear:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
