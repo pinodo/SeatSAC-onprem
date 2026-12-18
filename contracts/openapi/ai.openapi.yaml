@@ -168,7 +168,7 @@ paths:
         "503":
           description: |
             AI_LLM_UNAVAILABLE — Claude API 문제 또는 한도를 기록할 수 없음. 아무것도 바뀌지 않음, 화면은 잠시 뒤 재시도.
-              `details[{ field: "provider", value: "anthropic", reason }]`, reason = TIMEOUT(전체 기한 25초 또는 호출 1회 15초 초과) ·
+              `details[{ field: "provider", value: "anthropic" | "litellm", reason }]`(온프레미스는 LiteLLM → Gemini라 `litellm`), reason = TIMEOUT(전체 기한 25초 또는 호출 1회 15초 초과) ·
               OVERLOADED · RATE_LIMITED · SPEND_LIMIT(월 지출 한도) · CIRCUIT_OPEN ·
               `details[{ field: "quotaStore", value: "ai-valkey", reason: QUOTA_STORE_UNAVAILABLE }]`(ai Valkey에 한도를
               기록하지 못함 — 한도 확인 없이 Claude를 부르지 않는다)
@@ -183,7 +183,7 @@ paths:
                 code: AI_LLM_UNAVAILABLE
                 message: "AI 응답 시간이 초과되었습니다."
                 traceId: "4bf92f3577b34da6a3ce929d0e0e4736"
-                details: [ { field: provider, value: anthropic, reason: TIMEOUT } ]
+                details: [ { field: provider, value: litellm, reason: TIMEOUT } ]
 
   /ai/presets:
     get:

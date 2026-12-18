@@ -334,6 +334,7 @@ paths:
           남은 시간 안에 다른 쿠폰이나 쿠폰 없이 **새 Idempotency-Key로 다시** 부른다(D14).
         - `TOSSPAY`: 결제 준비 → `READY_TO_PAY`(응답 `payment.portone`으로 결제창) → 결제창이 닫히면 `POST …/checkout/confirm`.
         - `CARD`(모의, `X-Payment-Mock-Key` 필수): 준비·결제창 없이 `CHARGING` → 확정/실패. k6 비교 측정용.
+          온프레미스(ADR-136)는 포트원을 끄고 플래그 `APP_PAYMENT_MOCK_OPEN=true`로 화면의 체크아웃도 키 없이 CARD를 쓴다(요청 모양 그대로).
         - 선점 5분이 지나면 예매는 바로 EXPIRED(유예 없음), saga는 `EXPIRED` + `refundNotice`. 결제 여부 확인·환불은 payment가 맡는다(D15·D16).
         - 결제창 취소·PG 거절이 포트원 FAILED로 확인되면(플래그 `APP_CHECKOUT_PAYMENT_RETRY_ENABLED`, 시도 ≤ 3) `PAYMENT_RETRYABLE` — 좌석을 둔 채 다시 부른다(ADR-24 11/24 보완).
         플래그 `APP_CHECKOUT_SAGA_ENABLED=false`면 404. paymentId는 결제 명령을 처음 보낼 때 예매에 붙는다(쿠폰 단계에서는 아직 없음).

@@ -38,17 +38,17 @@
 - [ ] 없음
 - [ ] 확장 — 테이블·컬럼 추가 (NULL 허용 또는 기본값)
 - [ ] 전환 — 새 컬럼을 읽고 쓰는 코드
-- [ ] 정리 — 삭제·이름 변경·NOT NULL ← **확장·전환이 배포된 다음 PR에서만** (README 5-4)
+- [ ] 정리 — 삭제·이름 변경·NOT NULL ← **확장·전환이 배포된 다음 PR에서만** (docs/repo-workflow.md)
 
 <!-- Flyway 파일명: V{yyyyMMdd}{nnnn}__... -->
 
-## 배포 영향 (env · Secret · gitops · CloudFront 캐시)
+## 배포 영향 (env · SealedSecret · gitops · 반입 묶음)
 
 - [ ] 없음
 - [ ] 환경변수 · Secret 추가/변경 → 
-- [ ] `SeatSAC-gitops` 수정 필요 → 
-- [ ] CloudFront 캐시 무효화 필요
-- [ ] 수동 작업 (Terraform apply · 콘솔) → 
+- [ ] `seatsac-onprem-gitops` 수정 필요 → 
+- [ ] 반입 묶음에 새 이미지·차트·패키지 필요(AVX2 없이 도는지 확인)
+- [ ] 수동 작업 (Ansible 플레이북 · 반입 · Cloudflare 설정) → 
 
 ## 리뷰어에게
 
