@@ -207,7 +207,7 @@ paths:
       summary: OPS-22 리포트 쿼리 상태·내려받기 주소
       x-feature-id: OPS-22
       description: |
-        `SUCCEEDED`면 `downloadUrl`(S3 presigned, **5분** — 온프레미스는 `GET /ops/reports/errors/{queryId}/csv` 주소)과 `rowCount`가 있다. 주소가 만료되면 이 API를 다시 불러 새 주소를 받는다.
+        `SUCCEEDED`면 `downloadUrl`(S3 presigned, **5분** — 온프레미스는 절대 주소 `https://{도메인}/ops/reports/errors/{queryId}/csv`, Bearer 토큰으로 fetch → Blob)과 `rowCount`가 있다. 주소가 만료되면 이 API를 다시 불러 새 주소를 받는다.
         CSV 열: `timestamp, service, level, errorCategory, status, path, traceId, message` — IP·토큰·질문 원문은 없다.
         쿼리가 `FAILED`여도 이 조회는 200이다(`state`로 구분).
       security: [ { bearerAuth: [] } ]
@@ -541,7 +541,7 @@ components:
       type: object
       required: [downloadUrl, rowCount, generatedAt]
       properties:
-        downloadUrl: { type: string, format: uri, description: "S3 presigned URL(5분) — 온프레미스는 `/ops/reports/errors/{queryId}/csv` 주소(5분). 로그·감사 로그에 남기지 않는다" }
+        downloadUrl: { type: string, format: uri, description: "S3 presigned URL(5분) — 온프레미스는 절대 주소 `https://{도메인}/ops/reports/errors/{queryId}/csv`(5분). presigned가 아니라 Bearer 토큰이 필요해(앞에 Cloudflare Access도 있음) 화면은 링크로 열지 않고 fetch(Authorization) → Blob으로 받는다. 로그·감사 로그에 남기지 않는다" }
         rowCount: { type: integer, minimum: 0 }
         generatedAt: { type: string, format: date-time, description: "쿼리가 끝난 시각(`+09:00`)" }
 
@@ -550,7 +550,7 @@ components:
       required: [state]
       properties:
         state: { type: string, enum: [RUNNING, SUCCEEDED, FAILED] }
-        downloadUrl: { type: string, format: uri, description: "`SUCCEEDED`일 때만. S3 presigned URL(5분) — 온프레미스는 `/ops/reports/errors/{queryId}/csv` 주소" }
+        downloadUrl: { type: string, format: uri, description: "`SUCCEEDED`일 때만. S3 presigned URL(5분) — 온프레미스는 절대 주소 `https://{도메인}/ops/reports/errors/{queryId}/csv`(5분, Bearer 토큰으로 fetch → Blob)" }
         rowCount: { type: integer, minimum: 0, description: "`SUCCEEDED`일 때만" }
         generatedAt: { type: string, format: date-time, description: "`SUCCEEDED`일 때만. 쿼리가 끝난 시각(`+09:00`)" }
 

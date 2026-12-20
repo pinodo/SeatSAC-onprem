@@ -124,7 +124,7 @@
 | --- | --- | --- |
 | 🏠 브로커 | ElasticMQ(SQS API 호환) `http://elasticmq.cinema-data:9324` | AWS SDK 그대로, 엔드포인트만 바꾼다. 자격 증명은 더미(`AWS_ACCESS_KEY_ID=x`) |
 | 🏠 큐 이름 | `cinema-onprem-{이름}` — `notification-events`, `user-booking-events`, `ai-catalog-events`, `coupon-commands`, `payment-commands`, `booking-replies` | EKS의 `cinema-staging-*`와 같은 구조 |
-| 🏠 팬아웃 | SNS 토픽 없음 → **보내는 서비스가 구독 큐마다 직접 발송**(같은 `eventId`) | `booking.confirmed` → `notification-events` + `user-booking-events`, `booking.canceled` → `user-booking-events`, `screening.changed`·`movie.changed` → `ai-catalog-events` (ADR-132) |
+| 🏠 팬아웃 | SNS 토픽 없음 → **보내는 서비스가 구독 큐마다 직접 발송**(아웃박스 행이 큐마다 따로라 행마다 다른 `eventId` — `booking.confirmed`의 알림 큐는 기존 `NOTIFICATION` 행, user 큐는 `BOOKING_EVENTS` 행) | `booking.confirmed` → `notification-events` + `user-booking-events`, `booking.canceled` → `user-booking-events`, `screening.changed`·`movie.changed` → `ai-catalog-events` (ADR-132) |
 | DLQ | `{큐}-dlq`, maxReceiveCount 3 (ElasticMQ `deadLettersQueue`) | 🏠 깊이는 작은 exporter로 Prometheus에 |
 | 메시지 속성 | `type`, `traceId`, `correlationId`(saga = `checkoutId`) | String |
 | 본문 | envelope `{eventId, type, version, occurredAt, producer, traceId, correlationId, payload}` | `contracts/events/{type}.v1.json` |

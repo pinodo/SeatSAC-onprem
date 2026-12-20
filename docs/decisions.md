@@ -14,7 +14,7 @@
 | 129 | **외부 노출 = Cloudflare Tunnel → Envoy Gateway(Gateway API) + MetalLB L2**. TLS는 Cloudflare 엣지, WAF·요청 수 제한은 Cloudflare 무료 규칙, `/ops/*`는 Cloudflare Access(허용 이메일)로 한 겹 더. Ingress NGINX는 쓰지 않는다(2026-03 유지보수 종료) | 9·31·62·124 |
 | 130 | **Keycloak(OIDC)**: realm `seatsac`, 공개 클라이언트 `seatsac-web`(코드 + PKCE), 그룹 `VIP`·`ADMIN`, 토큰 클레임 `groups`·`azp`(표준). gateway·ops-api 설정 `APP_OIDC_*`. 프로필 email·name은 토큰 클레임(외부 조회 없음). 자체 가입 화면(이메일 인증 없음) | 37·54(프로필 부분)·118·119 인증 부분 |
 | 131 | **MySQL 1대(StatefulSet) + 스키마 6개**, Valkey 2개(일반·ai) 단일. 복제·Multi-AZ 없음. 키 `DB_HOST_{SVC}`는 유지(값이 같음). 스키마·계정은 gitops db-bootstrap Job | 3·33·61·115·122(데이터 부분) |
-| 132 | **ElasticMQ + 큐 직접 팬아웃**: SQS API 그대로(엔드포인트만), SNS 대신 보내는 서비스가 구독 큐마다 발송(같은 `eventId`). 큐 접두사 `cinema-onprem-`. 알림 Lambda → `notification` Deployment | 117(SNS 부분)·30(Lambda 부분) |
+| 132 | **ElasticMQ + 큐 직접 팬아웃**: SQS API 그대로(엔드포인트만), SNS 대신 보내는 서비스가 구독 큐마다 발송(아웃박스 행마다 다른 `eventId`, 알림은 기존 `NOTIFICATION` 행). 큐 접두사 `cinema-onprem-`. 알림 Lambda → `notification` Deployment | 117(SNS 부분)·30(Lambda 부분) |
 | 133 | **Sealed Secrets**: gitops에 암호문만, 컨트롤러 개인 키는 호스트 밖 비공개 백업 | 10·123 |
 | 134 | **반입 흐름**: GitHub(원본, Public) → 망 밖 CI(테스트·Trivy·gitleaks·이미지 빌드) → 반입 묶음(`docker save` tar·Helm 차트·Kubespray 오프라인 파일·apt 미러·gitops 스냅샷) → 호스트 Zot 레지스트리·Gitea 미러 → ArgoCD. 망 안에서는 빌드하지 않는다 | 73·74·75·46(CI 부분) |
 | 135 | **LLM = LiteLLM → Gemini 무료 티어**: ai는 Anthropic SDK 그대로, `base_url`만 LiteLLM(Anthropic 형식 `/v1/messages`). 모델 별칭 `seatsac-chat`. 한도는 앱(분당 10·하루 100·동시 1)과 LiteLLM 가상 키에 **이중**으로. 무료 티어는 입력이 제품 개선에 쓰일 수 있다 — LLM에는 질문·스키마·SQL만 보낸다. AI 데모 수치는 Gemini 기준선으로 새로 잰다 | 83 |
