@@ -1,9 +1,14 @@
-# runbook — 재생성 (OPS-14, 11/12 리허설)
+# 런북 목차
 
-1. `infra/terraform/bootstrap` → tfstate 버킷 (최초 1회)
-2. `infra/terraform/envs/staging` → `terraform apply` (VPC → EKS → RDS·Valkey → SQS·Lambda → Cognito → CloudFront·S3)
-3. `infra/terraform/envs/staging-k8s` apply 한 번 → DB 계정·Secret + ArgoCD + root 앱(SeatSAC-gitops App of Apps) + 서비스 Application (gateway는 `cognito_enabled = true`일 때만). 그 전에 `build-push` 수동 실행 `services=all`로 이미지·태그 (`docs/runbooks/terraform-infra.md` 6-A-4·6-C-2). 삭제는 11장 순서(Application 먼저)
-4. 시드 적재: lotte-seed `seed_layout.sql` → `seed_schedule.sql` (catalog_migrator)
-5. 확인: CloudFront 도메인 화면·API, 39개 관 좌석 수, Grafana
-6. ⚠️AI ai(ADR-82~87): `envs/staging`의 ai Valkey·ECR `cinema/ai`·`ng-ai`(desired 0) → `envs/staging-k8s`의 `ai-secrets`·`cinema-infra-endpoints`(AI 키 2개)·Application `cinema-ai` (선행: `argocd_apps.tf`의 `argocd_services`에 `ai`를 추가한 PR이 머지돼 있어야 Application이 생긴다 — 6-G-1 3번) → 확인은 `docs/runbooks/terraform-infra.md` 6-G. 재생성 리허설은 `ng-ai` 0·플래그 off 상태로 기록
-소요 시간 기록: __분
+🏠 온프레미스 폐쇄망(2026-12-18~). EKS 시절 런북은 [`legacy-eks/runbooks/`](legacy-eks/runbooks/).
+
+| 단계 | 문서 |
+| --- | --- |
+| P0 반입 묶음(망 밖) | [onprem-00-bundle](runbooks/onprem-00-bundle.md) |
+| P1 반입 서버(호스트) | [onprem-01-host](runbooks/onprem-01-host.md) |
+| P2 VM·Kubernetes | [onprem-02-cluster](runbooks/onprem-02-cluster.md) |
+| P3 플랫폼 | [onprem-03-platform](runbooks/onprem-03-platform.md) |
+| P4 데이터·인증·LLM | [onprem-04-data-auth](runbooks/onprem-04-data-auth.md) |
+| P5 앱·외부 노출 | [onprem-05-apps-expose](runbooks/onprem-05-apps-expose.md) |
+| P6 운영 연습 | [onprem-06-ops](runbooks/onprem-06-ops.md) |
+| 데모 D1~D4 | [무중단](runbooks/demo-zero-downtime.md) · [실시간 좌석](runbooks/demo-realtime-seat.md) · [MSA](runbooks/demo-msa.md) · [AI 비용](runbooks/demo-ai-cost.md) · [쿠폰·관리자](runbooks/demo-coupon-admin.md) — 명령은 P5에서 갱신 |

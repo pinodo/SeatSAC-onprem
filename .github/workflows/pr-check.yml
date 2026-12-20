@@ -44,7 +44,17 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: python3 -m unittest discover -s lambdas/notification -v
-      - run: python3 -m unittest discover -s lambdas/karpenter-sweep -v   # 6.1.6 밤 정리 (boto3는 테스트가 가짜로 바꾼다)
+
+  # ---- 🏠 CLAUDE.md 동기화: docs/ 6개를 합친 결과와 커밋된 CLAUDE.md가 같은지 (표준 라이브러리만, 몇 초) ----
+  # docs/를 고치고 CLAUDE.md를 다시 만들지 않으면 실패한다. 고치는 법: python3 docs/tools/build_claude_md.py. 필수 검사는 아니다
+  claude-md:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: python3 docs/tools/build_claude_md.py && git diff --exit-code CLAUDE.md
 
   # ---- 3.1.4 이미지 검사: 바뀐 서비스만 docker build + Trivy (push 안 함, AWS 권한 없음) --------
   # main 머지 뒤 build-push가 같은 Dockerfile·같은 스크립트로 진짜 이미지를 만든다 → 여기서 먼저 깨지는지 본다
@@ -220,8 +230,8 @@ jobs:
             echo "::endgroup::"
           done
 
-  # ---- 3.3.5 frontend 검사: frontend/** 가 바뀐 PR만 (frontend-deploy 와 같은 node 24 · npm ci · npm run build) ----
-  # node 는 24 (jsdom 30·vitest 가 22.22+ 를 요구, 로컬 개발도 24). 올릴 때 frontend-deploy 와 같이 올린다
+  # ---- 3.3.5 frontend 검사: frontend/** 가 바뀐 PR만 (node 24 · npm ci · npm run build — 이미지 빌드 build-images 와 같은 설정) ----
+  # node 는 24 (jsdom 30·vitest 가 22.22+ 를 요구, 로컬 개발도 24). 올릴 때 build-images 와 같이 올린다
   # 필수 검사 이름은 "frontend". frontend 변경이 없으면 건너뜀 = 성공 (contract-check 의 변경 감지와 같은 방식).
   # 이 워크플로 자체가 바뀐 PR도 돌리되, frontend 프로젝트(package-lock.json)가 아직 없으면 건너뛴다.
   frontend-changes:

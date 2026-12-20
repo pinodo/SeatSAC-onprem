@@ -1,13 +1,51 @@
 # 결정 요약 (ADR 한 장)
 
-> 기준 2026-10-22 (회의록2 결정 반영). 원본은 노션 「결정 기록 (ADR)」(번호 = DB 번호). 근거·대안은 노션에서 본다. 이 문서는 **지금 유효한 결론**만 한 줄씩 둔다.
-> 이후 결정이 앞 결정을 덮은 경우 "→ 대체"로 표시했다. ⏳는 아직 열린 항목이다.
-> ⚠️AI 11/5 AI 재도입: ADR-82~87(노션 등록 번호는 등록 후 확인). 대체·보완 관계는 각 행 비고.
-> 🆕 11/23 MSA 고도화: **6장**(노션 ADR-114~125 — 번호가 노션과 같다). 덮인 행은 비고에 「→ 11X」로 표시했다.
+> 기준 2026-12-18 · 🏠 온프레미스 폐쇄망 전환. 원본은 노션 「결정 사항」(번호 = 노션 번호). 이 문서는 **지금 유효한 결론**만 한 줄씩 둔다.
+> 1장이 온프레미스 결정(ADR-127~138)이고, 2장은 그 결정이 덮은 EKS 시절 결정의 대응표, 부록 A는 EKS 시절 결정 요약 원문이다(덮인 행은 2장을 따른다).
 
 ---
 
-## 1. 범위·일정·사람
+## 1. 🏠 온프레미스 폐쇄망 (2026-12-18, ADR-127~138)
+
+| ADR | 결론 | 덮는 것 |
+| --- | --- | --- |
+| 127 | **온프레미스 폐쇄망 전환**: 데스크탑 1대(i5-3470 4스레드·16GB·SSD 240GB, Ubuntu 24.04, KVM) 위에서 운영한다. **준폐쇄망** — 밖으로 나가는 연결은 Cloudflare Tunnel(외부 노출)과 LiteLLM → Gemini(LLM) 두 개뿐. 1인 운영, 환경 이름 `onprem`. 계약은 하위 호환(지우지 않고 플래그로 끈다) | 7·34·36·52 |
+| 128 | **Kubespray(kubeadm) + KVM VM 3대 + Ansible**: `cp-1`(2vCPU·3GB) · `worker-1`·`worker-2`(각 2vCPU·5GB), CNI Calico. 호스트·VM·클러스터 설치는 Ansible(`infra/ansible`), 클러스터 위는 ArgoCD. Terraform·IAM·OIDC 역할은 쓰지 않는다(`legacy-eks/`에 보관) | 7·46·47 |
+| 129 | **외부 노출 = Cloudflare Tunnel → Envoy Gateway(Gateway API) + MetalLB L2**. TLS는 Cloudflare 엣지, WAF·요청 수 제한은 Cloudflare 무료 규칙, `/ops/*`는 Cloudflare Access(허용 이메일)로 한 겹 더. Ingress NGINX는 쓰지 않는다(2026-03 유지보수 종료) | 9·31·62·124 |
+| 130 | **Keycloak(OIDC)**: realm `seatsac`, 공개 클라이언트 `seatsac-web`(코드 + PKCE), 그룹 `VIP`·`ADMIN`, 토큰 클레임 `groups`·`azp`(표준). gateway·ops-api 설정 `APP_OIDC_*`. 프로필 email·name은 토큰 클레임(외부 조회 없음). 자체 가입 화면(이메일 인증 없음) | 37·54(프로필 부분)·118·119 인증 부분 |
+| 131 | **MySQL 1대(StatefulSet) + 스키마 6개**, Valkey 2개(일반·ai) 단일. 복제·Multi-AZ 없음. 키 `DB_HOST_{SVC}`는 유지(값이 같음). 스키마·계정은 gitops db-bootstrap Job | 3·33·61·115·122(데이터 부분) |
+| 132 | **ElasticMQ + 큐 직접 팬아웃**: SQS API 그대로(엔드포인트만), SNS 대신 보내는 서비스가 구독 큐마다 발송(아웃박스 행마다 다른 `eventId`, 알림은 기존 `NOTIFICATION` 행). 큐 접두사 `cinema-onprem-`. 알림 Lambda → `notification` Deployment | 117(SNS 부분)·30(Lambda 부분) |
+| 133 | **Sealed Secrets**: gitops에 암호문만, 컨트롤러 개인 키는 호스트 밖 비공개 백업 | 10·123 |
+| 134 | **반입 흐름**: GitHub(원본, Public) → 망 밖 CI(테스트·Trivy·gitleaks·이미지 빌드) → 반입 묶음(`docker save` tar·Helm 차트·Kubespray 오프라인 파일·apt 미러·gitops 스냅샷) → 호스트 Zot 레지스트리·Gitea 미러 → ArgoCD. 망 안에서는 빌드하지 않는다 | 73·74·75·46(CI 부분) |
+| 135 | **LLM = LiteLLM → Gemini 무료 티어**: ai는 Anthropic SDK 그대로, `base_url`만 LiteLLM(Anthropic 형식 `/v1/messages`). 모델 별칭 `seatsac-chat`. 한도는 앱(분당 10·하루 100·동시 1)과 LiteLLM 가상 키에 **이중**으로. 무료 티어는 입력이 제품 개선에 쓰일 수 있다 — LLM에는 질문·스키마·SQL만 보낸다. AI 데모 수치는 Gemini 기준선으로 새로 잰다 | 83 |
+| 136 | **결제 = 모의(CARD)만**: 포트원 끔(`APP_PORTONE_ENABLED=false`, 웹훅 라우트 없음). 화면 체크아웃도 CARD를 쓰도록 `APP_PAYMENT_MOCK_OPEN=true`(허용 키 없이). 카드 끝 0000·1111·9999 규칙 그대로 | 112 |
+| 137 | **ops-api 리포트 = Loki 직접 조회**: Athena·S3·Glue·내보내기 CronJob 대신 Loki `query_range` → CSV를 ops-api가 직접 준다(`GET /ops/reports/errors/{queryId}/csv`, 외부 API 38개) | 121 |
+| 138 | **Karpenter·가동 스케줄 폐기, 상시 가동**. 가용성은 worker 2대 + replicas 2 + topologySpread(노드 이름). 장애 시연 = worker VM 강제 종료(`virsh destroy`). 백업 = mysqldump·etcd 스냅샷 → 호스트 디스크 | 122·34(가동 정책) |
+
+## 2. 🏠 덮인 EKS 결정 대응표
+
+| EKS ADR | 내용 | 지금 |
+| --- | --- | --- |
+| 3·33·61·115 | RDS(1대 → 서비스별 6대) | 131 |
+| 7·34·122 | EKS 노드·밤 끄기·Karpenter·NAT·Multi-AZ | 128·138 |
+| 9·31·124 | CloudFront·ALB·WAF·원본 HTTPS | 129 |
+| 10·123 | Terraform Secret → External Secrets | 133 |
+| 37·118·119 | Cognito(그룹 `VIP`·`ADMIN`) | 130 (그룹 뜻은 그대로) |
+| 46·47 | GitHub OIDC → AWS 역할, IAM + MFA | 128·134 (kubeconfig 관리자 1명 + 맥북 SSH) |
+| 73·74·75 | ECR·gitops Public·레지스트리 주소 숨김 | 134 (Zot·Gitea, 내부 주소는 공개해도 됨) |
+| 83 | Claude API 직접 | 135 |
+| 112 | 포트원 + 토스페이 | 136 |
+| 117 | SNS + SQS | 132 (SQS 구조·inbox·outbox는 그대로) |
+| 121 | Loki → S3 → Athena 리포트 | 137 |
+| 64·87 | 4인 일정·머지 동결(rc1·rc2·M6·발표 마감) | 1인, 승인 0명 + 필수 검사(repo-workflow 3장) |
+
+그대로 유효한 결정(예): 4·5·11·19·22·44(좌석·선점·만료), 8·35·58·78(블루/그린·자동 롤백), 23·32·38·54·55(계약·동기 통신), 56(공통 모듈), 63(토큰 메모리 저장), 82·84·85(ai 구조), 113(Loki — 저장만 파일시스템), 116(saga), 120(`ai_db`), 126(RAG·백로그 워크플로우).
+
+---
+
+# 부록 A. EKS 시절 결정 요약 (2026-10-22 ~ 11-29, 원문)
+
+## A1. 범위·일정·사람
 
 | ADR | 결론 | 비고 |
 | --- | --- | --- |
@@ -21,7 +59,7 @@
 | 2 | 롯데시네마 좌석 배치·하루 편성만 로컬에서 1회 수집 → 비공개 `lotte-seed` 시드 | 실시간 연동·예매 호출 없음 |
 | 15 · 16 | ⏳ 스크린 위치(GetSeats `ScreenSeatInfo` 사용 가정) · 수집 방식(로컬 1회 가정) — 한채연 확인 예정 | |
 
-## 2. 데이터·실시간
+## A2. 데이터·실시간
 
 | ADR | 결론 | 비고 |
 | --- | --- | --- |
@@ -38,7 +76,7 @@
 | ⚠️AI 84 | AI 데이터: **ai 파드 메모리 SQLite 스냅샷**, CloudFront 공개 API로만 적재(오늘 1분·나머지 10분). RDS·기존 Valkey·리포트 뷰·`ai_readonly` 없음. 실행은 읽기 전용·5초·500행, SQL 검증 sqlglot(SQLite). 포스터·시드 원본 미포함 | 기존 MSA DB를 건드리지 않음. 60 유지. 🆕 **→ 120으로 보완**(`APP_AI_DATA_SOURCE=db`면 자기 `ai_db`) |
 | ⚠️AI 85 | AI 캐시: 새 ElastiCache **`cinema-staging-ai-valkey`** `t4g.micro`(벡터 검색, `noeviction` + 모든 키 TTL — 한도 키 보호, 예약 메모리 50%). 정확 일치 + **의미 캐시**(로컬 임베딩 `paraphrase-multilingual-MiniLM-L12-v2`, 슬롯 치환 뒤 임베딩, 유사도 0.92) + 세션(사용자별 키) + 사용 한도. 개인 질문은 캐시 안 함 | 59는 기존 Valkey에만 해당(그대로) |
 
-## 3. 서비스 간 통신·계약·결제·알림
+## A3. 서비스 간 통신·계약·결제·알림
 
 | ADR | 결론 | 비고 |
 | --- | --- | --- |
@@ -52,7 +90,7 @@
 | 30 · 51 | 예매 완료 알림: booking만 SQS 발행(아웃박스 + 릴레이) → Lambda(로그), DLQ 3회. **OPS-08 일별 집계는 제외** | |
 | ⚠️AI (번호 미정 — 노션 등록 후 확정) | **채팅으로 좌석 잡기**(3.4.19): ai가 **사용자 확인 뒤에만** 공개 API `POST /seats/hold`를 대신 부른다 — ai가 부르는 쓰기 API는 이것 하나(결제·취소·예매 변경은 계속 금지). 조건: ① 확인 버튼 + 일회용 확인 ID(대기 행동 `ai:pending:{userId}:{sessionId}` 2분, 한 번만 — 타이핑한 「좌석 잡기」는 확인이 아님) ② 플래그 `APP_AI_SEAT_HOLD_ENABLED` **기본 켜짐**(머지·배포 = 사용자에게 열림). 끄는 방법: gitops `overlays/staging/ai`의 `ai-config`에 `APP_AI_SEAT_HOLD_ENABLED=false` 한 줄(ai만 롤링 재시작) — 끄면 Claude 도구·system·처리 경로가 좌석 잡기가 없던 때와 같다. 켜져 있어도 ai Valkey·`PUBLIC_API_BASE_URL`이 없으면 꺼진 것으로 동작 ③ `PUBLIC_API_BASE_URL`(CloudFront → gateway)로만 — 클러스터 안 주소·내부 API·RDS·기존 Valkey 금지 ④ 확인 요청에 실려 온 사용자 `Authorization` 그대로(저장·로그 금지, ai 자체 권한으로 예매하지 않음) ⑤ 결제는 화면에서(ai는 `bookingId`·`screeningId`만 주고 화면이 링크를 만든다) ⑥ 좌석은 사용자 메시지 원문에 적힌 것만(추천·자동 선택 없음, 최대 4석) ⑦ 좌석 현황·예매 결과는 Claude에 보내지 않고 캐시·세션 문맥·로그에도 좌석 이름·예매 ID를 남기지 않는다(결과 코드만) ⑧ 확인 요청 때 만든 `Idempotency-Key` 하나로만, 시간 초과·연결 오류면 같은 키로 1회 재시도 | **⏳ 팀 합의 필요**(기본 켜짐이라 합의 뒤에 머지한다). 82(사용자 챗봇 = 조회)·84(ai는 공개 API를 읽는다) 보완. booking·catalog·gateway 변경 없음. 하나라도 못 지키면 `false`로 끈다 — 끄면 즉시 기존 동작(코드 제거 없이). 확인 1번에 booking 쓰기 1~2회 + 확인 요청 1건당 공개 API 읽기 2회, 좌석 데모·부하 테스트 중에는 기존 규칙대로 `ng-ai` 0대라 좌석 잡기도 나가지 않는다(런타임 계약 9-2). `.coderabbit.yaml` Authorization 규칙·런타임 계약 6·9장 함께 수정 |
 
-## 4. 인프라·배포
+## A4. 인프라·배포
 
 | ADR | 결론 | 비고 |
 | --- | --- | --- |
@@ -68,7 +106,7 @@
 | 74 | ⚠️ `SeatSAC-gitops` **Public**(GitHub 무료 플랜은 Private 레포에 ruleset을 적용하지 않음). 계정 ID·엔드포인트는 gitops에 두지 않는다: 엔드포인트 = Terraform ConfigMap `cinema-infra-endpoints` + `${키}`, ECR 레지스트리 = Terraform이 만드는 서비스 ArgoCD Application의 `kustomize.images`, gitops에는 태그만. ArgoCD는 HTTPS로 읽음(자격 증명 없음) | 10/25. 대안: Private + ruleset 없이 운영(직접 push 위험), 유료 플랜 |
 | 113 (가번호) | 로그 저장소 **Loki**(SingleBinary 1개, 청크·인덱스 S3 `cinema-staging-loki-{계정ID}` — EBS CSI가 없어 PVC 대신 S3, Pod Identity `cinema-staging-loki-pod`, 보존 7일·수명 주기 14일) + 수집 **Alloy**(파드 1개가 Kubernetes API로 `cinema-staging` 파드 로그만 읽음 — DaemonSet·hostPath 없음, Role 범위, gateway `clientIp`는 저장 전 `***`). 라벨은 `namespace`·`app`·`container`·`pod`만(traceId·userId는 `\| json`). 조회는 NetworkPolicy로 Grafana·Alloy만. 로컬 디스크가 emptyDir라 파드 교체 때 삭제 대기 청크는 S3 수명 주기(14일)가 지운다. 버킷 이름은 계정 ID가 들어가 Terraform ConfigMap `monitoring/loki-storage` → Loki `-config.expand-env`. Grafana 데이터소스 uid `loki`. 알림 Lambda 로그는 CloudWatch 그대로. **발표 전(11/18~19) 적용** — 시연·측정·녹화가 없는 시간에, 머지 마감(11/20 07:00) 전. 새 파드 2개는 requests 합 250m·640Mi로 작고 서비스 경로 밖이다. 이미 잰 p95·HPA는 Loki 없는 환경 기준으로 그대로 둔다(런북 6-J) | 10 보완. 노션 등록 후 번호 확정 |
 
-## 5. 인증·화면·코드·프로세스
+## A5. 인증·화면·코드·프로세스
 
 | ADR | 결론 | 비고 |
 | --- | --- | --- |
@@ -79,7 +117,7 @@
 | ⚠️AI 87 | AI 일정·머지: **rc1(11/6)** gateway 라우트(플래그 off)·분석 쿼리 제외 머지, ai 인프라·골격은 플래그 off로 staging 배포 가능 · **M6(11/9~13)** `services/ai/**`·`contracts/openapi/ai*`·gitops `base/ai`·`overlays/staging/ai`만 머지 허용(gateway·booking·`libs/`·Terraform 금지), **테스트 준비 예외(11/10 일정 변경)** `tests/k6/**`·`docs/**`·gitops `base/*/networkpolicy.yaml` 테스트 Job 허용 규칙 추가는 M6에도 머지(조건: PR 본문에 「M6 예외(테스트 준비)」와 이유, 스크럼 공유, 테스트 실행 중이 아닐 때), **AI 화면 예외(11/12)** 3.3.7 챗봇 화면(전체 허용 `frontend/src/entities/ai-chat/**`·`frontend/src/features/ai-chat/**`(새 슬라이스)·`frontend/mock/**`·`frontend/README.md`(개발용 목·문서, 빌드에 들어가지 않음) + 기존 파일 **추가만**: `frontend/src/widgets/page-layout/ui/PageLayout.tsx` Dock 배치·`frontend/src/shared/ui/icon/Icon.tsx` 아이콘 경로·`frontend/src/shared/api/http.ts` `Retry-After` 읽기(기존 오류 처리 그대로, 테스트 포함)·`frontend/src/app/routes/router.tsx` 주석)도 M6에 머지 — frontend는 S3 + CloudFront 배포라 클러스터·블루/그린과 무관하고 화면은 챗봇 창을 열 때만 `/api/ai/**`를 부른다(런북 6-G-5). 조건은 테스트 준비 예외와 같음(PR 본문 「M6 예외(AI 화면)」), 그 밖의 `frontend/**`는 금지 그대로, 테스트는 `ng-ai` 0·플래그 off, ai 검증은 로컬 Compose + 개발 키 · **rc2(11/13)** M6 테스트 뒤 플래그 켜기(ai 코드 동결·데모 주간 머지 금지는 11/14 삭제, 64와 같이) | 64 보완 |
 | 49 | 공통 문서 6종 채택, 합본 `Claude.md`를 레포 루트에 (노션과 다르면 레포 우선, 수정은 PR) | 65는 49로 통합(폐기) |
 
-## 6. 🆕 MSA 고도화 (11/23, 노션 ADR-114~125)
+## A6. MSA 고도화 (11/23, 노션 ADR-114~125)
 
 | ADR | 결론 | 비고 |
 | --- | --- | --- |

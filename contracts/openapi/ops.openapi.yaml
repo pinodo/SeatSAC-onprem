@@ -207,7 +207,7 @@ paths:
       summary: OPS-22 리포트 쿼리 상태·내려받기 주소
       x-feature-id: OPS-22
       description: |
-        `SUCCEEDED`면 `downloadUrl`(S3 presigned, **5분**)과 `rowCount`가 있다. 주소가 만료되면 이 API를 다시 불러 새 주소를 받는다.
+        `SUCCEEDED`면 `downloadUrl`(S3 presigned, **5분** — 온프레미스는 절대 주소 `https://{도메인}/ops/reports/errors/{queryId}/csv`, Bearer 토큰으로 fetch → Blob)과 `rowCount`가 있다. 주소가 만료되면 이 API를 다시 불러 새 주소를 받는다.
         CSV 열: `timestamp, service, level, errorCategory, status, path, traceId, message` — IP·토큰·질문 원문은 없다.
         쿼리가 `FAILED`여도 이 조회는 200이다(`state`로 구분).
       security: [ { bearerAuth: [] } ]
@@ -233,6 +233,38 @@ paths:
                     rowCount: 128
                 failed:
                   value: { state: FAILED }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/ReportUnavailable" }
+
+  /ops/reports/errors/{queryId}/csv:
+    get:
+      tags: [reports]
+      operationId: downloadErrorReportCsv
+      summary: OPS-22 리포트 CSV 직접 내려받기(온프레미스)
+      x-feature-id: OPS-22
+      description: |
+        온프레미스(ADR-137)에서 리포트는 Loki를 직접 조회해 만들고, S3 presigned 주소 대신 ops-api가 이 경로로 CSV를 준다.
+        `GET /ops/reports/errors`·`GET /ops/reports/errors/{queryId}`의 `downloadUrl`이 이 주소다.
+        결과는 ops-api 메모리에 **5분** 보관한다(presigned 5분과 같은 수명). 지나면 404 — 화면은 `GET /ops/reports/errors`부터 다시 부른다.
+        CSV 열: `timestamp, service, level, errorCategory, status, path, traceId, message` — IP·토큰·질문 원문은 없다.
+      security: [ { bearerAuth: [] } ]
+      parameters:
+        - name: queryId
+          in: path
+          required: true
+          schema: { type: string, maxLength: 128 }
+          description: "`GET /ops/reports/errors`가 준 `queryId`"
+      responses:
+        "200":
+          description: CSV 본문(UTF-8, 첫 줄은 열 이름)
+          content:
+            text/csv:
+              schema: { type: string }
+              example: |
+                timestamp,service,level,errorCategory,status,path,traceId,message
+                2026-12-18T10:00:00.000+09:00,gateway,WARN,SECURITY,401,/api/bookings/1,4bf92f3577b34da6a3ce929d0e0e4736,token required
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -509,7 +541,7 @@ components:
       type: object
       required: [downloadUrl, rowCount, generatedAt]
       properties:
-        downloadUrl: { type: string, format: uri, description: "S3 presigned URL(5분). 로그·감사 로그에 남기지 않는다" }
+        downloadUrl: { type: string, format: uri, description: "S3 presigned URL(5분) — 온프레미스는 절대 주소 `https://{도메인}/ops/reports/errors/{queryId}/csv`(5분). presigned가 아니라 Bearer 토큰이 필요해(앞에 Cloudflare Access도 있음) 화면은 링크로 열지 않고 fetch(Authorization) → Blob으로 받는다. 로그·감사 로그에 남기지 않는다" }
         rowCount: { type: integer, minimum: 0 }
         generatedAt: { type: string, format: date-time, description: "쿼리가 끝난 시각(`+09:00`)" }
 
@@ -518,7 +550,7 @@ components:
       required: [state]
       properties:
         state: { type: string, enum: [RUNNING, SUCCEEDED, FAILED] }
-        downloadUrl: { type: string, format: uri, description: "`SUCCEEDED`일 때만. S3 presigned URL(5분)" }
+        downloadUrl: { type: string, format: uri, description: "`SUCCEEDED`일 때만. S3 presigned URL(5분) — 온프레미스는 절대 주소 `https://{도메인}/ops/reports/errors/{queryId}/csv`(5분, Bearer 토큰으로 fetch → Blob)" }
         rowCount: { type: integer, minimum: 0, description: "`SUCCEEDED`일 때만" }
         generatedAt: { type: string, format: date-time, description: "`SUCCEEDED`일 때만. 쿼리가 끝난 시각(`+09:00`)" }
 
